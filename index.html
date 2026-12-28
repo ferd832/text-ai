@@ -186,6 +186,7 @@
         <div class="stat-item"><span>Lines:</span><span class="stat-value" id="statLines">0</span></div>
         <div class="stat-item"><span>Characters:</span><span class="stat-value" id="statChars">0</span></div>
         <div class="stat-item"><span>Changes:</span><span class="stat-value" id="statIssues">0</span></div>
+        <div class="stat-item"><span>Model:</span><span class="stat-value" id="statModel">—</span></div>
       </div>
       
       <div class="issues-list" id="issuesList"></div>
@@ -204,6 +205,14 @@
 <script>
 const PROXY_URL = 'https://planetmusic-text-ai-proxy.gumapsg-e58.workers.dev';
 
+// Список моделей — перебираются по порядку при ошибке
+const MODELS = [
+  'llama-3.1-8b-instant',
+  'llama-3.2-3b-preview',
+  'gemma2-9b-it',
+  'llama-3.3-70b-versatile'
+];
+
 const inputText = document.getElementById('inputText');
 const outputText = document.getElementById('outputText');
 const customPrompt = document.getElementById('customPrompt');
@@ -214,6 +223,7 @@ const clearBtn = document.getElementById('clearBtn');
 const statLines = document.getElementById('statLines');
 const statChars = document.getElementById('statChars');
 const statIssues = document.getElementById('statIssues');
+const statModel = document.getElementById('statModel');
 const issuesList = document.getElementById('issuesList');
 const previewBox = document.getElementById('previewBox');
 const previewContent = document.getElementById('previewContent');
@@ -358,10 +368,8 @@ function formatLyrics(text){
   return {text: lines.join('\n'), issues, changes};
 }
 
-async function aiAnalyzeText(text, customInstructions){
-  if(!PROXY_URL) throw new Error('PROXY_URL not configured');
-  
-  const systemPrompt = `Ты профессиональный редактор текстов песен по стандарту Musixmatch.
+function buildSystemPrompt(customInstructions){
+  return `Ты профессиональный редактор текстов песен по стандарту Musixmatch.
 
 ОСНОВНЫЕ ПРАВИЛА MUSIXMATCH:
 1. Расставь запятые внутри строк по смыслу (где нужны паузы)
@@ -389,14 +397,17 @@ ${customInstructions ? `ДОПОЛНИТЕЛЬНЫЕ ИНСТРУКЦИИ ОТ �
 ${customInstructions}` : ''}
 
 ВЕРНИ ТОЛЬКО отформатированный текст, без комментариев и объяснений.`;
+}
 
+// Запрос к одной модели
+async function callModel(model, text, customInstructions){
   const response = await fetch(PROXY_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'llama-3.3-70b-versatile',
+      model: model,
       messages: [
-        { role: 'system', content: systemPrompt },
+        { role: 'system', content: buildSystemPrompt(customInstructions) },
         { role: 'user', content: text }
       ],
       temperature: 0.3
@@ -404,11 +415,39 @@ ${customInstructions}` : ''}
   });
   
   if(!response.ok){
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.error?.message || `HTTP ${response.status}`);
+    const errData = await response.json().catch(() => ({}));
+    const msg = errData.error?.message || `HTTP ${response.status}`;
+    const err = new Error(msg);
+    err.status = response.status;
+    err.model = model;
+    throw err;
   }
   const data = await response.json();
   return data.choices[0].message.content;
+}
+
+// Перебор моделей с fallback
+async function aiAnalyzeText(text, customInstructions, onModelSwitch){
+  if(!PROXY_URL) throw new Error('PROXY_URL not configured');
+  
+  let lastError = null;
+  for(const model of MODELS){
+    try{
+      onModelSwitch(model);
+      const result = await callModel(model, text, customInstructions);
+      return { result, model };
+    } catch(err){
+      lastError = err;
+      // Если модель не найдена / нет доступа — пробуем следующую
+      const isModelIssue = /does not exist|not have access|model|invalid/i.test(err.message);
+      if(isModelIssue){
+        continue;
+      }
+      // Если ошибка сети / CORS / 429 — выходим, перебор не поможет
+      throw err;
+    }
+  }
+  throw lastError || new Error('All models failed');
 }
 
 function updateStats(text){
@@ -471,13 +510,17 @@ aiBtn.addEventListener('click', async () => {
   const customInstructions = customPrompt.value.trim();
   aiBtn.disabled = true;
   formatBtn.disabled = true;
-  showAiStatus('loading', customInstructions ? 'AI processing with custom instructions...' : 'AI processing...');
+  showAiStatus('loading', 'AI processing...');
+  
   try{
-    const aiResult = await aiAnalyzeText(input, customInstructions);
+    const { result: aiResult, model } = await aiAnalyzeText(input, customInstructions, (m) => {
+      aiStatusText.textContent = `Trying model: ${m}...`;
+    });
     outputText.value = aiResult;
+    statModel.textContent = model;
     updateStats(aiResult);
     statIssues.textContent = 'AI';
-    showAiStatus('success', 'AI analysis complete');
+    showAiStatus('success', `AI analysis complete (${model})`);
     previewBox.classList.remove('hidden');
     previewContent.innerHTML = '';
     const origLines = input.split('\n');
@@ -524,6 +567,7 @@ clearBtn.addEventListener('click', () => {
   statLines.textContent = '0';
   statChars.textContent = '0';
   statIssues.textContent = '0';
+  statModel.textContent = '—';
   issuesList.innerHTML = '';
   previewBox.classList.add('hidden');
   aiStatus.classList.remove('show');
