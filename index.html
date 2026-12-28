@@ -12,6 +12,7 @@
   @keyframes drift{0%{transform:translateY(0)}100%{transform:translateY(-100px)}}
   @keyframes spin{to{transform:rotate(360deg)}}
   @keyframes nebula{0%,100%{opacity:.3;transform:scale(1)}50%{opacity:.5;transform:scale(1.1)}}
+  @keyframes slideDown{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:translateY(0)}}
   #starfield{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:radial-gradient(ellipse at top,#0a0a1a,#030308 50%,#000)}
   .nebula{position:fixed;border-radius:50%;filter:blur(80px);opacity:.15;animation:nebula 20s ease-in-out infinite;pointer-events:none;z-index:-1}
   .n1{width:600px;height:600px;background:radial-gradient(circle,#4fd1c5,transparent 70%);top:-200px;right:-200px}
@@ -52,13 +53,13 @@
   .editor-btn:active{transform:scale(.98)}
   .editor-btn.primary{border-color:var(--cyan);color:var(--cyan)}
   .editor-btn.ai{border-color:var(--magenta);color:var(--magenta)}
-  .editor-btn.ai:hover{box-shadow:0 0 30px rgba(159,122,234,.2)}
+  .editor-btn.test{border-color:var(--gold);color:var(--gold)}
   .editor-btn:disabled{opacity:.3;cursor:not-allowed;transform:none}
   .editor-stats{display:flex;gap:32px;margin-top:24px;padding-top:24px;border-top:1px solid var(--line-soft);font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text-dim);flex-wrap:wrap}
   .stat-item{display:flex;align-items:center;gap:8px}
   .stat-value{color:var(--cyan);font-weight:600;font-size:12px}
   .issues-list{margin-top:20px;display:flex;flex-direction:column;gap:10px}
-  .issue-item{background:rgba(79,209,197,.05);border:1px solid rgba(79,209,197,.15);border-radius:8px;padding:12px 16px;font-size:12px;color:var(--cyan);display:flex;align-items:flex-start;gap:12px;font-family:'JetBrains Mono',monospace}
+  .issue-item{background:rgba(79,209,197,.05);border:1px solid rgba(79,209,197,.15);border-radius:8px;padding:12px 16px;font-size:12px;color:var(--cyan);display:flex;align-items:flex-start;gap:12px;font-family:'JetBrains Mono',monospace;animation:slideDown .3s ease-out}
   .issue-icon{width:16px;height:16px;flex-shrink:0;border:1px solid var(--cyan);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600}
   .preview-box{background:rgba(6,6,18,.8);border:1px solid rgba(79,209,197,.2);border-radius:12px;padding:24px;margin-top:24px;max-height:450px;overflow-y:auto}
   .preview-line{padding:8px 0;border-bottom:1px dashed var(--line-soft);font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--text);line-height:1.7}
@@ -119,6 +120,7 @@
     <div class="editor-actions">
       <button class="editor-btn primary" id="formatBtn">Format</button>
       <button class="editor-btn ai" id="aiBtn">AI Analysis</button>
+      <button class="editor-btn test" id="testBtn">Test Connection</button>
       <button class="editor-btn" id="copyBtn">Copy</button>
       <button class="editor-btn" id="clearBtn">Clear</button>
     </div>
@@ -136,17 +138,18 @@
 </div>
 <div class="copy-notice" id="copyNotice">Copied</div>
 <script>
-var PROXY='https://planetmusic-text-ai-proxy.gumapsg-e58.workers.dev';
-var POLLI='https://text.pollinations.ai/openai';
-var GROQ_MODELS=['llama-3.1-8b-instant','llama-3.2-3b-preview','gemma2-9b-it'];
-var POLLI_MODELS=['openai','mistral'];
+var POLLI_POST='https://text.pollinations.ai/openai';
+var POLLI_GET='https://text.pollinations.ai/';
+var POLLI_MODELS=['openai','openai-large','mistral'];
+
 var $=function(id){return document.getElementById(id)};
 var inputText=$('inputText'),outputText=$('outputText'),customPrompt=$('customPrompt');
-var formatBtn=$('formatBtn'),aiBtn=$('aiBtn'),copyBtn=$('copyBtn'),clearBtn=$('clearBtn');
+var formatBtn=$('formatBtn'),aiBtn=$('aiBtn'),testBtn=$('testBtn'),copyBtn=$('copyBtn'),clearBtn=$('clearBtn');
 var statLines=$('statLines'),statChars=$('statChars'),statIssues=$('statIssues'),statModel=$('statModel');
 var issuesList=$('issuesList'),previewBox=$('previewBox'),previewContent=$('previewContent');
 var copyNotice=$('copyNotice'),aiStatus=$('aiStatus'),aiStatusText=$('aiStatusText');
-var NUM={ru:{1:'один',2:'два',3:'три',4:'четыре',5:'пять',6:'шесть',7:'семь',8:'восемь',9:'девять',10:'десять'}};
+var NUM={1:'один',2:'два',3:'три',4:'четыре',5:'пять',6:'шесть',7:'семь',8:'восемь',9:'девять',10:'десять'};
+
 function isLatin(t){var c=t.replace(/^[^\w]+|[^\w]+$/g,'');return c.length>0&&/[a-zA-Z]/.test(c)&&!/[а-яА-ЯёЁ]/.test(c)}
 function resolveYa(line){
   var tokens=line.match(/\S+|\s+/g)||[];
@@ -216,7 +219,7 @@ function formatLyrics(text){
     var tokens=line.match(/\S+|\s+/g)||[];
     var res=tokens.map(function(tok){
       if(/^\s+$/.test(tok)||isLatin(tok))return tok;
-      if(/^\d{1,2}$/.test(tok)){var n=parseInt(tok,10);if(n>=1&&n<=10&&NUM.ru[n])return NUM.ru[n]}
+      if(/^\d{1,2}$/.test(tok)){var n=parseInt(tok,10);if(n>=1&&n<=10&&NUM[n])return NUM[n]}
       return tok;
     }).join('');
     if(res!==line)changes.push({line:res,original:line,type:'numbers'});
@@ -226,65 +229,185 @@ function formatLyrics(text){
   if(lines.some(function(l){return /\([^)]+\)/.test(l)}))issues.push('Detected backing vocals');
   return{text:lines.join('\n'),issues:issues,changes:changes};
 }
+
 function buildSystemPrompt(custom){
   var p=[
-    'You are a professional song lyrics editor. Your job is to format lyrics to the Musixmatch standard for distribution on Spotify, Apple Music, Yandex Music.',
-    'CRITICAL: You are NOT a translator. Do NOT translate words between languages. You are NOT an author. Do NOT rewrite, improve, or replace words. You edit ONLY punctuation, letter case, number format, and vocalizations. Return ONLY the clean song text. First line of your answer = first line of the song. No markdown, no ``` blocks, no quotes, no explanations, no headings like "Here is the text".',
-    'RULE 1 LANGUAGE: Keep the text in its original language. Mixed languages stay mixed.',
-    'RULE 2 BRANDS/NAMES/ANGLICISMS: Any word written in Latin script (English names, brands, loanwords) stays AS IS in English, never transliterate to Cyrillic. Examples: "Ferrari" not "Феррари", "Tommy" not "Томми", "Jack Daniel\'s" not "Джек Дэниелс", "baby" not "бейби", "yeah" not "йе".',
-    'RULE 3 VOCALIZATIONS: Convert Cyrillic vocal sounds to English equivalents. Convert: "у-у"/"уу" -> "uh-uh"/"uhuh"; "а-а"/"аа" -> "ah-ah"/"ahah"; "о-о"/"оо" -> "oh-oh"/"ohoh"; standalone "ой" -> "oh"; standalone "а" as interjection -> "ah"; standalone "о" as interjection -> "oh". DO NOT convert: "эй" stays "эй" (NOT hey); "а" as conjunction before a word ("а потом","а я") stays "а"; "у" as preposition ("у меня") stays "у".',
-    'RULE 4 "я" vs "yeah": Keep "я" when it is the pronoun I, especially before a Russian verb (я знаю, я хочу, я могу, я вижу, я люблю, я иду) or mid-phrase. Convert "я" -> "yeah" ONLY when repeated ("я-я-я" -> "yeah-yeah-yeah"), as a trailing exclamation at line end, or in a mostly-English line.',
-    'RULE 5 END-OF-LINE PUNCTUATION: DELETE trailing . , ; : at the end of every line. KEEP ? ! ... - at line end.',
-    'RULE 6 COMMAS: Add commas inside lines per grammar rules (clauses, apposition, after introductory words, before "но/а/который/если"). Do not split simple word pairs.',
-    'RULE 7 CAPITALIZATION: Capitalize ONLY the first letter of each line and proper nouns (names, brands, cities, months). Do NOT title-case every word.',
-    'RULE 8 NUMBERS: Numbers 1-10 -> words in the text language (один/one). Numbers >10 -> digits. Numbers inside brand/model names stay digits (iPhone 15, Ferrari 458).',
-    'RULE 9 REPEATS: Multipliers like "×5","x3","(repeat 4 times)" are forbidden; expand them into real repetitions.',
-    'RULE 10 BACKING VOCALS: Words in round parentheses are backing vocals; keep the parentheses.',
-    'RULE 11 STRUCTURE: Preserve empty lines between blocks. Text usually comes in 4-line blocks. Do not merge or split lines unnecessarily. Keep line count equal to input.',
-    'RULE 12 FORBIDDEN: translating, changing/adding/deleting words (except multipliers), fixing "typos", reordering lines, adding [Verse]/[Chorus] headers that were not present, adding explanations, markdown, or surrounding quotes.',
+    'You are a professional song lyrics editor. Format lyrics to Musixmatch standard for Spotify, Apple Music, Yandex Music distribution.',
+    'CRITICAL: You are NOT a translator. Do NOT translate between languages. You are NOT an author. Do NOT rewrite or improve words. You edit ONLY punctuation, letter case, number format, and vocalizations. Return ONLY the clean song text. First line of your answer = first line of the song. No markdown, no code blocks, no quotes, no explanations, no headings.',
+    'RULE 1 LANGUAGE: Keep text in original language. Mixed languages stay mixed.',
+    'RULE 2 BRANDS/NAMES/ANGLICISMS: Any word in Latin script (English names, brands, loanwords) stays AS IS in English. Never transliterate to Cyrillic. Correct: "Ferrari" not "Феррари", "Tommy" not "Томми", "Jack Daniel\'s" not "Джек Дэниелс", "baby" not "бейби", "yeah" not "йе", "Nike" not "Найк", "Gucci" not "Гуччи", "iPhone" not "айфон".',
+    'RULE 3 VOCALIZATIONS: Convert Cyrillic vocal sounds to English. Convert: "у-у"/"уу" -> "uh-uh"/"uhuh"; "а-а"/"аа" -> "ah-ah"/"ahah"; "о-о"/"оо" -> "oh-oh"/"ohoh"; standalone "ой" -> "oh"; standalone "а" as interjection -> "ah"; standalone "о" as interjection -> "oh". DO NOT convert: "эй" stays "эй" (NOT hey); "а" as conjunction before word ("а потом","а я") stays "а"; "у" as preposition ("у меня") stays "у".',
+    'RULE 4 "я" vs "yeah": Keep "я" when it is the pronoun I, especially before Russian verbs (я знаю, я хочу, я могу, я вижу, я люблю, я иду). Convert "я" -> "yeah" ONLY when repeated ("я-я-я" -> "yeah-yeah-yeah"), as trailing exclamation at line end, or in mostly-English lines.',
+    'RULE 5 END-OF-LINE PUNCTUATION: DELETE trailing . , ; : at end of every line. KEEP ? ! ... - at line end.',
+    'RULE 6 COMMAS: Add commas inside lines per grammar (clauses, apposition, after introductory words, before "но/а/который/если"). Do not split simple word pairs.',
+    'RULE 7 CAPITALIZATION: Capitalize ONLY first letter of each line and proper nouns (names, brands, cities, months). Do NOT title-case every word.',
+    'RULE 8 NUMBERS: Numbers 1-10 -> words in text language (один/one). Numbers >10 -> digits. Numbers inside brand/model names stay digits (iPhone 15, Ferrari 458).',
+    'RULE 9 REPEATS: Multipliers like "×5","x3","(repeat 4 times)" are forbidden; expand into real repetitions.',
+    'RULE 10 BACKING VOCALS: Words in round parentheses are backing vocals; keep parentheses.',
+    'RULE 11 STRUCTURE: Preserve empty lines between blocks. Text usually comes in 4-line blocks. Keep line count equal to input. Do not merge or split lines unnecessarily.',
+    'RULE 12 FORBIDDEN: translating, changing/adding/deleting words (except multipliers), fixing typos, reordering lines, adding [Verse]/[Chorus] headers not present in original, adding explanations, markdown, or surrounding quotes.',
     'EXAMPLE 1. Input: "я иду домой. / у-у-у, baby. / tommy и джина, никогда не сдавались. / я знаю, я могу, я хочу." Output: "Я иду домой / uh-uh-uh, baby / Tommy и Джина никогда не сдавались / Я знаю, я могу, я хочу".',
     'EXAMPLE 2. Input: "I saw 3 cats and 15 dogs / эй, посмотри сюда! / а потом я ушёл... / baby ×4" Output: "I saw three cats and 15 dogs / Эй, посмотри сюда! / А потом я ушёл... / Baby, baby, baby, baby".',
     'EXAMPLE 3. Input: "Феррари мчит по трассе. / А-а-а, как быстро! / У меня нет слов, у." Output: "Ferrari мчит по трассе / Ah-ah-ah, как быстро! / У меня нет слов, uh".',
     'Return ONLY the formatted lyrics now.'
   ];
-  if(custom){p.push('USER EXTRA INSTRUCTIONS (apply after the rules above, but never break Musixmatch standards): '+custom)}
+  if(custom){p.push('USER EXTRA INSTRUCTIONS (apply after the rules above, never break Musixmatch standards): '+custom)}
   return p.join('\n');
 }
+
 function cleanAI(raw){
   if(!raw)return '';
   var t=String(raw);
   t=t.replace(/```(?:\w+)?\n?/g,'').replace(/```/g,'');
   t=t.replace(/^(Вот|Вот\s+отформатированный|Отформатированный|Результат|Ответ|Output|Formatted|Here\s+is|Here's)[^\n]*[:：]\s*/i,'');
-  t=t.replace(/^#{1,6}\s+/gm,'').replace(/\*\*(.+?)\*\*/g,'$1').replace(/\*(.+?)\*/g,'$1');
-  t=t.replace(/^["'«»]+/,'').replace(/["'«»]+$/,'').replace(/^\s*\n+/,'').replace(/\n+\s*$/,'');
+  t=t.replace(/^#{1,6}\s+/gm,'');
+  t=t.replace(/\x2A\x2A(.+?)\x2A\x2A/g,'$1');
+  t=t.replace(/\x2A(.+?)\x2A/g,'$1');
+  t=t.replace(/^["'«»]+/,'').replace(/["'«»]+$/,'');
+  t=t.replace(/^\s*\n+/,'').replace(/\n+\s*$/,'');
   return t;
 }
-function callGroq(model,messages){
-  return fetch(PROXY,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:model,messages:messages,temperature:0.1,max_tokens:4000})}).then(function(r){return r.text().then(function(t){if(!r.ok)throw new Error(t.slice(0,120));try{var d=JSON.parse(t);return d.choices[0].message.content}catch(e){throw new Error('bad json')}})})
+
+function callPolliPost(model,messages){
+  return fetch(POLLI_POST,{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({model:model,messages:messages,temperature:0.1,max_tokens:4000,referrer:'planetmusic-lyrics'})
+  }).then(function(r){
+    return r.text().then(function(t){
+      if(!r.ok)throw new Error('HTTP '+r.status+': '+t.slice(0,100));
+      try{var d=JSON.parse(t);if(d.choices&&d.choices[0]&&d.choices[0].message)return d.choices[0].message.content;if(typeof d==='string')return d;if(d.content)return d.content;throw new Error('no content')}catch(e){return t}
+    });
+  });
 }
-function callPolli(model,messages){
-  return fetch(POLLI,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:model,messages:messages,temperature:0.1,max_tokens:4000,referrer:'planetmusic'})}).then(function(r){return r.text().then(function(t){if(!r.ok)throw new Error(t.slice(0,120));try{var d=JSON.parse(t);return d.choices?d.choices[0].message.content:d.content||t}catch(e){return t}})})
+
+function callPolliGet(model,prompt){
+  var encoded=encodeURIComponent(prompt);
+  return fetch(POLLI_GET+encoded+'?model='+model+'&referrer=planetmusic-lyrics').then(function(r){
+    return r.text().then(function(t){
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      return t;
+    });
+  });
 }
+
 function aiAnalyze(text,custom,onProg){
   var messages=[{role:'system',content:buildSystemPrompt(custom)},{role:'user',content:text}];
   var errs=[];
   var chain=Promise.resolve(null);
-  GROQ_MODELS.forEach(function(m){chain=chain.then(function(res){if(res)return res;onProg('Groq '+m);return callGroq(m,messages).then(function(r){return cleanAI(r)?{result:cleanAI(r),engine:'Groq · '+m}:Promise.reject(new Error('empty'))}).catch(function(e){errs.push('groq/'+m+': '+e.message);return null})})});
-  POLLI_MODELS.forEach(function(m){chain=chain.then(function(res){if(res)return res;onProg('Pollinations '+m);return callPolli(m,messages).then(function(r){return cleanAI(r)?{result:cleanAI(r),engine:'Pollinations · '+m}:Promise.reject(new Error('empty'))}).catch(function(e){errs.push('polli/'+m+': '+e.message);return null})})});
-  return chain.then(function(res){if(res)return res;throw new Error('All engines failed: '+errs.slice(-2).join(' | '))});
+  POLLI_MODELS.forEach(function(m){
+    chain=chain.then(function(res){
+      if(res)return res;
+      onProg('Pollinations POST: '+m);
+      return callPolliPost(m,messages).then(function(r){
+        var clean=cleanAI(r);
+        if(clean&&clean.trim())return{result:clean,engine:'Pollinations POST · '+m};
+        throw new Error('empty');
+      }).catch(function(e){errs.push('post/'+m+': '+e.message);return null});
+    });
+  });
+  POLLI_MODELS.forEach(function(m){
+    chain=chain.then(function(res){
+      if(res)return res;
+      onProg('Pollinations GET: '+m);
+      var fullPrompt=buildSystemPrompt(custom)+'\n\nTEXT TO FORMAT:\n'+text;
+      return callPolliGet(m,fullPrompt).then(function(r){
+        var clean=cleanAI(r);
+        if(clean&&clean.trim())return{result:clean,engine:'Pollinations GET · '+m};
+        throw new Error('empty');
+      }).catch(function(e){errs.push('get/'+m+': '+e.message);return null});
+    });
+  });
+  return chain.then(function(res){
+    if(res)return res;
+    throw new Error('All engines failed: '+errs.slice(-2).join(' | '));
+  });
 }
+
+function testConnection(){
+  testBtn.disabled=true;
+  status('loading','Testing Pollinations connection...');
+  callPolliPost('openai',[{role:'user',content:'Reply with exactly: OK'}]).then(function(r){
+    var clean=cleanAI(r);
+    status('success','Connection OK. Response: '+clean.slice(0,50));
+  }).catch(function(e){
+    status('error','Connection failed: '+e.message);
+  }).finally(function(){testBtn.disabled=false});
+}
+
 function updateStats(t){var l=t.split('\n').filter(function(x){return x.trim()!==''}).length;statLines.textContent=l;statChars.textContent=t.length}
 function showIssues(arr){issuesList.innerHTML='';arr.forEach(function(k,i){var d=document.createElement('div');d.className='issue-item';d.innerHTML='<div class="issue-icon">'+(i+1)+'</div><span>'+k+'</span>';issuesList.appendChild(d)})}
 function showPreview(ch){if(!ch.length){previewBox.classList.add('hidden');return}previewBox.classList.remove('hidden');previewContent.innerHTML='';ch.slice(0,15).forEach(function(c){var d=document.createElement('div');d.className='preview-line highlight';d.innerHTML='<span class="removed">'+esc(c.original)+'</span><span class="change">'+esc(c.line)+'</span>';previewContent.appendChild(d)})}
 function esc(t){var d=document.createElement('div');d.textContent=t;return d.innerHTML}
-function status(type,msg){aiStatus.className='ai-status show '+type;aiStatusText.textContent=msg;if(type!=='loading')setTimeout(function(){aiStatus.classList.remove('show')},4000)}
-formatBtn.addEventListener('click',function(){var v=inputText.value;if(!v.trim()){outputText.value='';statIssues.textContent='0';issuesList.innerHTML='';previewBox.classList.add('hidden');return}var r=formatLyrics(v);outputText.value=r.text;statIssues.textContent=r.issues.length;updateStats(r.text);showIssues(r.issues);showPreview(r.changes)});
-aiBtn.addEventListener('click',function(){var v=inputText.value;if(!v.trim()){status('error','Input text required');return}var c=customPrompt.value.trim();aiBtn.disabled=true;formatBtn.disabled=true;status('loading','AI processing...');aiAnalyze(v,c,function(l){aiStatusText.textContent='Trying '+l+'...'}).then(function(o){outputText.value=o.result;statModel.textContent=o.engine;updateStats(o.result);statIssues.textContent='AI';status('success','Done ('+o.engine+')');previewBox.classList.remove('hidden');previewContent.innerHTML='';var ol=v.split('\n'),al=o.result.split('\n'),mx=Math.max(ol.length,al.length);for(var i=0;i<Math.min(mx,20);i++){var a=ol[i]||'',b=al[i]||'';if(a!==b){var d=document.createElement('div');d.className='preview-line highlight';d.innerHTML='<span class="removed">'+esc(a)+'</span><span class="change">'+esc(b)+'</span>';previewContent.appendChild(d)}}}).catch(function(e){status('error','Error: '+e.message);console.error(e)}).finally(function(){aiBtn.disabled=false;formatBtn.disabled=false})});
+function status(type,msg){aiStatus.className='ai-status show '+type;aiStatusText.textContent=msg;if(type!=='loading')setTimeout(function(){aiStatus.classList.remove('show')},5000)}
+
+formatBtn.addEventListener('click',function(){var v=inputText.value;if(!v.trim()){outputText.value='';statIssues.textContent='0';issuesList.innerHTML='';previewBox.classList.add('hidden');return}var r=formatLyrics(v);outputText.value=r.text;statIssues.textContent=r.issues.length;updateStats(r.text);showIssues(r.issues);showPreview(r.changes);statModel.textContent='Local'});
+
+aiBtn.addEventListener('click',function(){
+  var v=inputText.value;
+  if(!v.trim()){status('error','Input text required');return}
+  var c=customPrompt.value.trim();
+  aiBtn.disabled=true;formatBtn.disabled=true;
+  status('loading','AI processing...');
+  aiAnalyze(v,c,function(l){aiStatusText.textContent='Trying '+l+'...'}).then(function(o){
+    outputText.value=o.result;
+    statModel.textContent=o.engine;
+    updateStats(o.result);
+    statIssues.textContent='AI';
+    status('success','Done ('+o.engine+')');
+    previewBox.classList.remove('hidden');
+    previewContent.innerHTML='';
+    var ol=v.split('\n'),al=o.result.split('\n'),mx=Math.max(ol.length,al.length);
+    for(var i=0;i<Math.min(mx,20);i++){
+      var a=ol[i]||'',b=al[i]||'';
+      if(a!==b){var d=document.createElement('div');d.className='preview-line highlight';d.innerHTML='<span class="removed">'+esc(a)+'</span><span class="change">'+esc(b)+'</span>';previewContent.appendChild(d)}
+    }
+  }).catch(function(e){
+    status('error','Error: '+e.message);
+    console.error(e);
+  }).finally(function(){aiBtn.disabled=false;formatBtn.disabled=false});
+});
+
+testBtn.addEventListener('click',testConnection);
+
 copyBtn.addEventListener('click',function(){if(!outputText.value)return;navigator.clipboard.writeText(outputText.value).then(function(){copyNotice.classList.add('show');setTimeout(function(){copyNotice.classList.remove('show')},2000)})});
+
 clearBtn.addEventListener('click',function(){inputText.value='';outputText.value='';customPrompt.value='';statLines.textContent='0';statChars.textContent='0';statIssues.textContent='0';statModel.textContent='—';issuesList.innerHTML='';previewBox.classList.add('hidden');aiStatus.classList.remove('show')});
+
 inputText.addEventListener('input',function(){updateStats(inputText.value)});
+
 document.querySelectorAll('.preset-btn').forEach(function(b){b.addEventListener('click',function(){var p=b.dataset.preset;var cur=customPrompt.value.trim();customPrompt.value=cur?cur+'\n'+p:p;customPrompt.focus()})});
-(function(){var f=$('starfield');var cfg=[{d:.02,n:40},{d:.05,n:35},{d:.1,n:30}];var els=cfg.map(function(c){var l=document.createElement('div');l.dataset.depth=c.d;l.style.position='absolute';l.style.inset='0';f.appendChild(l);for(var i=0;i<c.n;i++){var s=document.createElement('div');s.className='star';var sz=(Math.random()*1.5+.5).toFixed(1);s.style.width=sz+'px';s.style.height=sz+'px';s.style.top=Math.random()*100+'%';s.style.left=Math.random()*100+'%';s.style.animationDuration=(Math.random()*4+3)+'s,'+(Math.random()*60+80)+'s';s.style.animationDelay=(Math.random()*5)+'s,0s';l.appendChild(s)}return l});var t=false;window.addEventListener('scroll',function(){if(t)return;t=true;requestAnimationFrame(function(){var y=window.scrollY;els.forEach(function(l){l.style.transform='translateY('+(-y*l.dataset.depth)+'px)'});t=false})},{passive:true})})();
+
+(function(){
+  var f=$('starfield');
+  var cfg=[{d:.02,n:40},{d:.05,n:35},{d:.1,n:30}];
+  var els=cfg.map(function(c){
+    var l=document.createElement('div');
+    l.dataset.depth=c.d;l.style.position='absolute';l.style.inset='0';
+    f.appendChild(l);
+    for(var i=0;i<c.n;i++){
+      var s=document.createElement('div');
+      s.className='star';
+      var sz=(Math.random()*1.5+.5).toFixed(1);
+      s.style.width=sz+'px';s.style.height=sz+'px';
+      s.style.top=Math.random()*100+'%';s.style.left=Math.random()*100+'%';
+      s.style.animationDuration=(Math.random()*4+3)+'s,'+(Math.random()*60+80)+'s';
+      s.style.animationDelay=(Math.random()*5)+'s,0s';
+      l.appendChild(s);
+    }
+    return l;
+  });
+  var t=false;
+  window.addEventListener('scroll',function(){
+    if(t)return;t=true;
+    requestAnimationFrame(function(){
+      var y=window.scrollY;
+      els.forEach(function(l){l.style.transform='translateY('+(-y*l.dataset.depth)+'px)'});
+      t=false;
+    });
+  },{passive:true});
+})();
+
 updateStats('');
 </script>
 </body>
