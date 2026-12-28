@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PLANET MUSIC — AI Lyrics Editor</title>
+<style>
+  :root{
+    --bg:#030308;--bg-2:#060612;--panel:#0a0a1a;--panel-2:#0d0d20;
+    --line:#1a1a3e;--line-soft:#12122e;--text:#e8e8f0;--text-dim:#6a6a8e;
+    --cyan:#4fd1c5;--gold:#d4a574;--magenta:#9f7aea;--purple:#7c5cbf;
+    --font-display:'Space Grotesk', sans-serif;
+    --font-mono:'JetBrains Mono', monospace;
+    --font-body:'Inter', sans-serif;
+  }
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap');
+
+  *{box-sizing:border-box;margin:0;padding:0;}
+  
+  @keyframes twinkle{
+    0%,100%{opacity:0.1;transform:scale(0.8);}
+    50%{opacity:1;transform:scale(1.3);}
+  }
+  @keyframes drift{
+    0%{transform:translateY(0) translateX(0);}
+    100%{transform:translateY(-100px) translateX(50px);}
+  }
+  @keyframes fadeInUp{
+    from{opacity:0;transform:translateY(20px);}
+    to{opacity:1;transform:translateY(0);}
+  }
+  @keyframes pulseGlow{
+    0%,100%{box-shadow:0 0 20px 0 rgba(79,209,197,0.3);}
+    50%{box-shadow:0 0 40px 10px rgba(79,209,197,0.6);}
+  }
+  @keyframes shimmer{
+    0%{background-position:-200% center;}
+    100%{background-position:200% center;}
+  }
+  @keyframes slideDown{
+    from{opacity:0;transform:translateY(-10px);}
+    to{opacity:1;transform:translateY(0);}
+  }
+  @keyframes spin{
+    to{transform:rotate(360deg);}
+  }
+  @keyframes nebula{
+    0%,100%{opacity:0.3;transform:scale(1);}
+    50%{opacity:0.5;transform:scale(1.1);}
+  }
+  
+  #starfield{
+    position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;
+    background:radial-gradient(ellipse at top, #0a0a1a 0%, #030308 50%, #000000 100%);
+  }
+  
+  .nebula{
+    position:fixed;
+    border-radius:50%;
+    filter:blur(80px);
+    opacity:0.15;
+    animation:nebula 20s ease-in-out infinite;
+    pointer-events:none;
+    z-index:-1;
+  }
+  
+  .nebula-1{
+    width:600px;height:600px;
+    background:radial-gradient(circle, #4fd1c5 0%, transparent 70%);
+    top:-200px;right:-200px;
+  }
+  
+  .nebula-2{
+    width:500px;height:500px;
+    background:radial-gradient(circle, #9f7aea 0%, transparent 70%);
+    bottom:-150px;left:-150px;
+    animation-delay:-10s;
+  }
+  
+  .nebula-3{
+    width:400px;height:400px;
+    background:radial-gradient(circle, #d4a574 0%, transparent 70%);
+    top:50%;left:50%;
+    transform:translate(-50%,-50%);
+    animation-delay:-5s;
+  }
+  
+  #starfield .star{
+    position:absolute;border-radius:50%;background:#ffffff;
+    animation:twinkle ease-in-out infinite, drift linear infinite;
+  }
+  
+  .shooting-star{
+    position:absolute;top:0;left:0;height:2px;border-radius:2px;
+    background:linear-gradient(90deg, rgba(255,255,255,0), #ffffff 80%);
+    pointer-events:none;
+  }
+  
+  .comet{
+    height:3px;
+    background:linear-gradient(90deg, rgba(159,122,234,0), #9f7aea 55%, #4fd1c5 90%);
+    filter:drop-shadow(0 0 5px rgba(79,209,197,0.8));
+  }
+  
+  body{
+    margin:0;color:var(--text);font-family:var(--font-body);
+    padding:0 0 4rem;line-height:1.6;
+    background:transparent;
+  }
+  
+  .wrap{max-width:900px;margin:0 auto;padding:0 32px;}
+
+  header{
+    padding:80px 0 40px;border-bottom:1px solid var(--line-soft);
+    margin-bottom:8px;position:relative;
+  }
+  
+  .brand-row{display:flex;align-items:center;gap:16px;margin-bottom:28px;}
+  
+  .planet-mark{width:44px;height:44px;flex:none;}
+  
+  .brand-name{
+    font-family:var(--font-display);font-weight:600;font-size:16px;
+    letter-spacing:0.2em;color:var(--text);
+  }
+  
+  .eyebrow{
+    font-family:var(--font-mono);font-size:11px;letter-spacing:0.15em;
+    color:var(--cyan);text-transform:uppercase;margin:0 0 12px;
+    font-weight:500;
+  }
+  
+  h1{
+    font-family:var(--font-display);font-weight:300;font-size:36px;
+    margin:0 0 12px;letter-spacing:-0.02em;color:#f0f0f5;
+  }
+  
+  header p{
+    color:var(--text-dim);font-size:14px;line-height:1.7;
+    margin:0 0 28px;max-width:60ch;font-weight:300;
+  }
+
+  .editor-section{margin-top:80px;padding-top:60px;}
+  
+  .editor-container{
+    background:rgba(10,10,26,0.6);
+    backdrop-filter:blur(20px);
+    border:1px solid rgba(79,209,197,0.15);
+    border-radius:24px;padding:40px;margin-top:40px;
+    box-shadow:0 20px 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+  
+  .editor-header{
+    display:flex;align-items:center;gap:12px;
+    margin-bottom:32px;padding-bottom:20px;
+    border-bottom:1px solid var(--line-soft);
+  }
+  
+  .editor-title{
+    font-family:var(--font-display);font-size:22px;font-weight:500;
+    color:var(--text);flex:1;letter-spacing:-0.01em;
+  }
+  
+  .editor-badge{
+    background:transparent;
+    border:1px solid var(--cyan);
+    color:var(--cyan);
+    padding:6px 14px;border-radius:20px;
+    font-family:var(--font-mono);font-size:10px;font-weight:600;
+    letter-spacing:0.1em;
+  }
+  
+  .editor-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:24px;}
+  @media(max-width:768px){.editor-grid{grid-template-columns:1fr;}}
+  
+  .editor-panel{display:flex;flex-direction:column;gap:12px;}
+  
+  .editor-label{
+    font-family:var(--font-mono);font-size:11px;color:var(--text-dim);
+    letter-spacing:0.08em;text-transform:uppercase;
+    display:flex;align-items:center;gap:10px;font-weight:500;
+  }
+  
+  .editor-label::before{
+    content:'';width:8px;height:8px;border-radius:50%;
+    background:var(--cyan);
+    box-shadow:0 0 12px rgba(79,209,197,0.8);
+  }
+  
+  .editor-textarea{
+    width:100%;min-height:360px;
+    background:rgba(6,6,18,0.8);
+    border:1px solid var(--line);
+    border-radius:12px;padding:20px;
+    color:var(--text);font-family:var(--font-mono);
+    font-size:13px;line-height:1.7;resize:vertical;
+    outline:none;transition:all 0.3s;
+    font-weight:400;
+  }
+  
+  .editor-textarea:focus{
+    border-color:var(--cyan);
+    box-shadow:0 0 0 3px rgba(79,209,197,0.1), 0 0 30px rgba(79,209,197,0.15);
+    background:rgba(10,10,26,0.9);
+  }
+  
+  .editor-textarea::placeholder{color:var(--text-dim);opacity:0.4;font-weight:300;}
+  .editor-textarea:disabled{opacity:0.4;cursor:not-allowed;}
+  
+  /* Prompt field */
+  .prompt-section{
+    margin:24px 0;
+    padding:20px;
+    background:rgba(6,6,18,0.5);
+    border:1px solid rgba(159,122,234,0.2);
+    border-radius:12px;
+  }
+  
+  .prompt-label{
+    font-family:var(--font-mono);font-size:11px;color:var(--magenta);
+    letter-spacing:0.08em;text-transform:uppercase;
+    display:flex;align-items:center;gap:10px;font-weight:500;
+    margin-bottom:12px;
+  }
+  
+  .prompt-label::before{
+    content:'';width:8px;height:8px;border-radius:50%;
+    background:var(--magenta);
+    box-shadow:0 0 12px rgba(159,122,234,0.8);
+  }
+  
+  .prompt-textarea{
+    width:100%;min-height:80px;
+    background:rgba(6,6,18,0.8);
+    border:1px solid var(--line);
+    border-radius:10px;padding:14px 18px;
+    color:var(--text);font-family:var(--font-body);
+    font-size:13px;line-height:1.6;resize:vertical;
+    outline:none;transition:all 0.3s;
+    font-weight:400;
+  }
+  
+  .prompt-textarea:focus{
+    border-color:var(--magenta);
+    box-shadow:0 0 0 3px rgba(159,122,234,0.1), 0 0 30px rgba(159,122,234,0.15);
+  }
+  
+  .prompt-textarea::placeholder{color:var(--text-dim);opacity:0.4;font-weight:300;}
+  
+  .prompt-hint{
+    font-family:var(--font-mono);font-size:10px;color:var(--text-dim);
+    margin-top:10px;letter-spacing:0.03em;opacity:0.7;
+  }
+  
+  .prompt-presets{
+    display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;
+  }
+  
+  .preset-btn{
+    background:transparent;
+    border:1px solid var(--line);
+    color:var(--text-dim);
+    font-family:var(--font-mono);font-size:10px;
+    padding:6px 12px;border-radius:6px;cursor:pointer;
+    transition:all 0.2s;letter-spacing:0.03em;
+  }
+  
+  .preset-btn:hover{
+    border-color:var(--magenta);
+    color:var(--magenta);
+    background:rgba(159,122,234,0.05);
+  }
+  
+  .editor-actions{display:flex;gap:12px;margin:28px 0;flex-wrap:wrap;}
+  
+  .editor-btn{
+    background:transparent;
+    border:1px solid var(--line);
+    color:var(--text);
+    font-family:var(--font-display);font-weight:500;font-size:13px;
+    padding:14px 28px;border-radius:8px;cursor:pointer;
+    transition:all 0.3s;letter-spacing:0.02em;
+    position:relative;overflow:hidden;
+  }
+  
+  .editor-btn::before{
+    content:'';position:absolute;inset:0;
+    background:linear-gradient(135deg, var(--cyan), var(--magenta));
+    opacity:0;transition:opacity 0.3s;
+    z-index:-1;
+  }
+  
+  .editor-btn:hover{
+    border-color:var(--cyan);
+    color:var(--cyan);
+    box-shadow:0 0 30px rgba(79,209,197,0.2);
+    transform:translateY(-2px);
+  }
+  
+  .editor-btn:hover::before{opacity:0.1;}
+  
+  .editor-btn:active{transform:scale(0.98);}
+  
+  .editor-btn.primary{
+    border-color:var(--cyan);
+    color:var(--cyan);
+  }
+  
+  .editor-btn.ai{
+    border-color:var(--magenta);
+    color:var(--magenta);
+  }
+  
+  .editor-btn.ai:hover{
+    border-color:var(--magenta);
+    color:var(--magenta);
+    box-shadow:0 0 30px rgba(159,122,234,0.2);
+  }
+  
+  .editor-btn:disabled{opacity:0.3;cursor:not-allowed;transform:none;}
+  
+  .editor-stats{
+    display:flex;gap:32px;margin-top:24px;padding-top:24px;
+    border-top:1px solid var(--line-soft);
+    font-family:var(--font-mono);font-size:11px;color:var(--text-dim);
+    flex-wrap:wrap;letter-spacing:0.05em;
+  }
+  
+  .stat-item{display:flex;align-items:center;gap:8px;}
+  
+  .stat-value{color:var(--cyan);font-weight:600;font-size:12px;}
+  
+  .issues-list{margin-top:20px;display:flex;flex-direction:column;gap:10px;}
+  
+  .issue-item{
+    background:rgba(79,209,197,0.05);
+    border:1px solid rgba(79,209,197,0.15);
+    border-radius:8px;padding:12px 16px;
+    font-size:12px;color:var(--cyan);
+    display:flex;align-items:flex-start;gap:12px;
+    animation:slideDown 0.3s ease-out;
+    font-family:var(--font-mono);
+    letter-spacing:0.02em;
+  }
+  
+  .issue-icon{
+    width:16px;height:16px;flex-shrink:0;
+    border:1px solid var(--cyan);border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    font-size:10px;font-weight:600;
+  }
+  
+  .preview-box{
+    background:rgba(6,6,18,0.8);
+    border:1px solid rgba(79,209,197,0.2);
+    border-radius:12px;padding:24px;margin-top:24px;
+    max-height:450px;overflow-y:auto;
+  }
+  
+  .preview-line{
+    padding:8px 0;border-bottom:1px dashed var(--line-soft);
+    font-family:var(--font-mono);font-size:12px;color:var(--text);
+    line-height:1.7;
+  }
+  
+  .preview-line:last-child{border-bottom:none;}
+  
+  .preview-line.highlight{
+    background:rgba(79,209,197,0.03);
+    margin:0 -24px;padding:8px 24px;
+  }
+  
+  .preview-line .change{color:var(--cyan);font-weight:500;}
+  
+  .preview-line .removed{
+    color:#e74c3c;text-decoration:line-through;
+    opacity:0.5;margin-right:12px;font-weight:300;
+  }
+  
+  .ai-status{
+    margin-top:20px;padding:14px 18px;border-radius:8px;
+    font-size:12px;font-family:var(--font-mono);
+    display:none;align-items:center;gap:12px;
+    letter-spacing:0.03em;
+  }
+  
+  .ai-status.show{display:flex;}
+  
+  .ai-status.loading{
+    background:rgba(79,209,197,0.05);
+    border:1px solid rgba(79,209,197,0.15);
+    color:var(--cyan);
+  }
+  
+  .ai-status.success{
+    background:rgba(79,209,197,0.05);
+    border:1px solid rgba(79,209,197,0.15);
+    color:var(--cyan);
+  }
+  
+  .ai-status.error{
+    background:rgba(231,76,60,0.05);
+    border:1px solid rgba(231,76,60,0.15);
+    color:#e74c3c;
+  }
+  
+  .spinner{
+    width:14px;height:14px;
+    border:2px solid rgba(79,209,197,0.2);
+    border-top-color:var(--cyan);
+    border-radius:50%;
+    animation:spin 0.8s linear infinite;
+  }
+  
+  .copy-notice{
+    position:fixed;top:24px;right:24px;
+    background:var(--cyan);color:var(--bg);
+    padding:14px 24px;border-radius:8px;
+    font-family:var(--font-mono);font-size:12px;font-weight:600;
+    box-shadow:0 8px 30px rgba(79,209,197,0.4);
+    transform:translateX(450px);transition:transform 0.3s ease;
+    z-index:100;letter-spacing:0.05em;
+  }
+  
+  .copy-notice.show{transform:translateX(0);}
+
+  .hidden{display:none !important;}
+
+  footer.sig{
+    margin-top:80px;text-align:center;
+    color:var(--text-dim);font-family:var(--font-mono);
+    font-size:10px;letter-spacing:0.1em;opacity:0.5;
+    padding-top:40px;border-top:1px solid var(--line-soft);
+  }
+
+  @media print{
+    body{background:#030308;padding:20px;}
+    .editor-container{break-inside:avoid;}
+    #starfield,.nebula{display:none;}
+  }
+</style>
+</head>
+<body>
+<div id="starfield"></div>
+<div class="nebula nebula-1"></div>
+<div class="nebula nebula-2"></div>
+<div class="nebula nebula-3"></div>
+
+<div class="wrap">
+
+  <header>
+    <div class="brand-row">
+      <svg class="planet-mark" viewBox="0 0 44 44" fill="none">
+        <circle cx="20" cy="20" r="12" fill="#0a0a1a" stroke="#4fd1c5" stroke-width="1.5"/>
+        <circle cx="15" cy="15" r="1.5" fill="#d4a574"/>
+        <g>
+          <ellipse cx="20" cy="20" rx="20" ry="7" stroke="#9f7aea" stroke-width="1.2" fill="none" transform="rotate(-20 20 20)"/>
+          <circle cx="0" cy="20" r="1.8" fill="#4fd1c5">
+            <animateTransform attributeName="transform" type="rotate" from="0 20 20" to="360 20 20" dur="8s" repeatCount="indefinite"/>
+          </circle>
+          <animateTransform attributeName="transform" type="rotate" from="0 20 20" to="360 20 20" dur="24s" repeatCount="indefinite"/>
+        </g>
+      </svg>
+      <div class="brand-name">PLANET MUSIC</div>
+    </div>
+    <p class="eyebrow">AI LYRICS EDITOR</p>
+    <h1>Lyrics Editor</h1>
+    <p>Automated formatting and AI-powered analysis for professional lyrics distribution</p>
+  </header>
+
+  <div class="editor-section">
+    <div class="editor-container">
+      <div class="editor-header">
+        <div class="editor-title">Editor Interface</div>
+        <span class="editor-badge">BETA</span>
+      </div>
+      
+      <div class="editor-grid">
+        <div class="editor-panel">
+          <div class="editor-label">Input</div>
+          <textarea class="editor-textarea" id="inputText" placeholder="Paste lyrics here..."></textarea>
+        </div>
+        <div class="editor-panel">
+          <div class="editor-label">Output</div>
+          <textarea class="editor-textarea" id="outputText" readonly placeholder="Formatted result..."></textarea>
+        </div>
+      </div>
+      
+      <!-- Custom Prompt Section -->
+      <div class="prompt-section">
+        <div class="prompt-label">Custom Instructions</div>
+        <textarea class="prompt-textarea" id="customPrompt" placeholder="Describe what to do with the text (optional). Example: 'Make it more poetic', 'Fix grammar only', 'Keep original structure'..."></textarea>
+        <div class="prompt-hint">Custom instructions are sent to AI along with standard Musixmatch rules. Leave empty for default processing.</div>
+        <div class="prompt-presets">
+          <button class="preset-btn" data-preset="Fix punctuation only, keep everything else as is">Punctuation only</button>
+          <button class="preset-btn" data-preset="Make text more poetic and literary">Make poetic</button>
+          <button class="preset-btn" data-preset="Fix grammar and spelling, keep original meaning">Fix grammar</button>
+          <button class="preset-btn" data-preset="Keep original structure, do not reorganize lines">Keep structure</button>
+          <button class="preset-btn" data-preset="Format for Musixmatch, ensure 4-line blocks where possible">4-line blocks</button>
+          <button class="preset-btn" data-preset="Translate to English while keeping rhythm">Translate to EN</button>
+        </div>
+      </div>
+      
+      <div class="editor-actions">
+        <button class="editor-btn primary" id="formatBtn">Format</button>
+        <button class="editor-btn ai" id="aiBtn">AI Analysis</button>
+        <button class="editor-btn" id="copyBtn">Copy</button>
+        <button class="editor-btn" id="clearBtn">Clear</button>
+      </div>
+      
+      <div class="ai-status" id="aiStatus">
+        <div class="spinner"></div>
+        <span id="aiStatusText">Processing...</span>
+      </div>
+      
+      <div class="editor-stats">
+        <div class="stat-item"><span>Lines:</span><span class="stat-value" id="statLines">0</span></div>
+        <div class="stat-item"><span>Characters:</span><span class="stat-value" id="statChars">0</span></div>
+        <div class="stat-item"><span>Changes:</span><span class="stat-value" id="statIssues">0</span></div>
+      </div>
+      
+      <div class="issues-list" id="issuesList"></div>
+      <div class="preview-box hidden" id="previewBox">
+        <div class="editor-label" style="margin-bottom:16px;">Changes</div>
+        <div id="previewContent"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="sig">2027 PLANET MUSIC / LOYAL MUSIC LIMITED</footer>
+</div>
+
+<div class="copy-notice" id="copyNotice">Copied</div>
+
+<script>
+const PROXY_URL = 'https://твой-прокси.workers.dev';
+
+const inputText = document.getElementById('inputText');
+const outputText = document.getElementById('outputText');
+const customPrompt = document.getElementById('customPrompt');
+const formatBtn = document.getElementById('formatBtn');
+const aiBtn = document.getElementById('aiBtn');
+const copyBtn = document.getElementById('copyBtn');
+const clearBtn = document.getElementById('clearBtn');
+const statLines = document.getElementById('statLines');
+const statChars = document.getElementById('statChars');
+const statIssues = document.getElementById('statIssues');
+const issuesList = document.getElementById('issuesList');
+const previewBox = document.getElementById('previewBox');
+const previewContent = document.getElementById('previewContent');
+const copyNotice = document.getElementById('copyNotice');
+const aiStatus = document.getElementById('aiStatus');
+const aiStatusText = document.getElementById('aiStatusText');
+
+const numbersToWords = {
+  ru: {1:'один',2:'два',3:'три',4:'четыре',5:'пять',6:'шесть',7:'семь',8:'восемь',9:'девять',10:'десять'},
+  en: {1:'one',2:'two',3:'three',4:'four',5:'five',6:'six',7:'seven',8:'eight',9:'nine',10:'ten'}
+};
+
+function isLatinToken(token){
+  const clean = token.replace(/^[^\w]+|[^\w]+$/g, '');
+  if(clean.length === 0) return false;
+  return /[a-zA-Z]/.test(clean) && !/[а-яА-ЯёЁ]/.test(clean);
+}
+
+function resolveYa(line){
+  const tokens = line.match(/\S+|\s+/g) || [];
+  const russianVerbsAfter = /^(знаю|хочу|могу|вижу|иду|живу|люблю|помню|верю|чувствую|думаю|знал|хотел|мог|видел|жил|любил|помнил|верил|чувствовал|думал|буду|стал|остался|вернулся|пошёл|поехал)/i;
+  
+  return tokens.map((tok, i) => {
+    if(tok.toLowerCase() !== 'я') return tok;
+    
+    let nextTok = '';
+    for(let j = i + 1; j < tokens.length; j++){
+      if(!/^\s+$/.test(tokens[j])){ nextTok = tokens[j]; break; }
+    }
+    let prevTok = '';
+    for(let j = i - 1; j >= 0; j--){
+      if(!/^\s+$/.test(tokens[j])){ prevTok = tokens[j]; break; }
+    }
+    
+    if(prevTok.replace(/[^\w]/g,'').toLowerCase() === 'я' || nextTok.replace(/[^\w]/g,'').toLowerCase() === 'я'){
+      return 'yeah';
+    }
+    
+    if(nextTok && russianVerbsAfter.test(nextTok)){
+      return 'я';
+    }
+    
+    const latin = (line.match(/[a-zA-Z]/g) || []).length;
+    const cyrillic = (line.match(/[а-яА-ЯёЁ]/g) || []).length;
+    if(latin > cyrillic){
+      return 'yeah';
+    }
+    
+    const lastWord = line.trim().split(/\s+/).pop().replace(/[^\w]/g,'').toLowerCase();
+    if(lastWord === 'я' && tokens.slice(i+1).every(t => /^\s+$/.test(t) || t === '')){
+      return 'yeah';
+    }
+    
+    return 'я';
+  }).join('');
+}
+
+function resolveU(token){
+  const lower = token.toLowerCase();
+  // у-у → uh-uh (вокализация)
+  if(/^у+(-у+)*$/.test(lower)){
+    return lower.replace(/у+/g, 'uh').replace(/-/g, '-');
+  }
+  if(/^у{2,}$/.test(lower)){
+    return 'uh'.repeat(lower.length);
+  }
+  if(/^у!+$/.test(lower)){
+    return 'uh' + '!'.repeat(lower.length - 1);
+  }
+  if(/^у\.{2,}$/.test(lower)){
+    return 'uh' + '.'.repeat(lower.length - 1);
+  }
+  if(/^\(у\)$/i.test(token) || /^\(у\s/i.test(token)){
+    return token.replace(/у/gi, 'uh');
+  }
+  if(/^У!?$/.test(token)){
+    return 'Uh' + (token.includes('!') ? '!' : '');
+  }
+  // Одиночное "у" — оставляем (может быть предлогом)
+  return token;
+}
+
+function formatLyrics(text){
+  if(!text.trim()) return {text:'', issues:[], changes:[]};
+  
+  const issues = [];
+  const changes = [];
+  let lines = text.split('\n');
+  
+  const origCount = lines.length;
+  while(lines.length > 0 && lines[0].trim() === '') lines.shift();
+  while(lines.length > 0 && lines[lines.length-1].trim() === '') lines.pop();
+  if(lines.length < origCount) issues.push('Removed empty lines');
+  
+  lines = lines.map(line => {
+    let normalized = line;
+    normalized = normalized.replace(/\.{4,}/g, '...');
+    normalized = normalized.replace(/—/g, '-').replace(/–/g, '-');
+    normalized = normalized.replace(/[ \t]{2,}/g, ' ');
+    normalized = normalized.replace(/\s+([.!?…,;:])$/, '$1');
+    
+    if(normalized !== line){
+      changes.push({line: normalized, original: line, type: 'normalize'});
+    }
+    return normalized;
+  });
+  if(changes.some(c => c.type === 'normalize')) issues.push('Normalized punctuation');
+  
+  lines = lines.map(line => {
+    const cleaned = line.replace(/\s*[×xх]\s*\d+\s*/gi, ' ').replace(/\s*\(повтор\s+\d+\s*ра[зса]\)\s*/gi, ' ').replace(/\s*\(repeat\s+\d+\s*times?\)\s*/gi, ' ').replace(/\s{2,}/g,' ').trim();
+    if(cleaned !== line.trim()){
+      changes.push({line: cleaned, original: line.trim(), type: 'multiplier'});
+    }
+    return cleaned;
+  });
+  if(changes.some(c => c.type === 'multiplier')) issues.push('Removed multipliers');
+  
+  lines = lines.map(line => {
+    let cleaned = line;
+    cleaned = cleaned.replace(/(?<!\.)\.(?!\.)\s*$/, '');
+    cleaned = cleaned.replace(/,\s*$/, '');
+    cleaned = cleaned.replace(/[.,]{2,}\s*$/, '');
+    
+    if(cleaned !== line){
+      changes.push({line: cleaned, original: line, type: 'punctuation'});
+    }
+    return cleaned;
+  });
+  if(changes.some(c => c.type === 'punctuation')) issues.push('Removed trailing periods/commas');
+  
+  lines = lines.map(line => {
+    const tokens = line.match(/\S+|\s+/g) || [];
+    const processed = tokens.map(tok => {
+      if(/^\s+$/.test(tok)) return tok;
+      if(isLatinToken(tok)) return tok;
+      
+      let t = tok;
+      // "у" вокализация
+      t = resolveU(t);
+      // "а-а" / "аа" → "ah-ah"
+      t = t.replace(/^а-а+$/i, m => 'ah' + '-ah'.repeat((m.match(/а/g)||[]).length - 1));
+      t = t.replace(/^а{2,}$/i, m => 'ah'.repeat(m.length));
+      // "о-о" / "оо" → "oh-oh"
+      t = t.replace(/^о-о+$/i, m => 'oh' + '-oh'.repeat((m.match(/о/g)||[]).length - 1));
+      t = t.replace(/^о{2,}$/i, m => 'oh'.repeat(m.length));
+      // "эй" — НЕ конвертируем, оставляем как есть
+      // "ой" → "oh"
+      if(/^ой+$/i.test(t)) t = 'oh' + 'h'.repeat(t.length - 2);
+      // "а" как междометие
+      if(/^а+$/i.test(t)){
+        t = t.split('').map(() => 'ah').join('-');
+      }
+      // "о" как междометие
+      if(/^о+$/i.test(t)){
+        t = t.split('').map(() => 'oh').join('-');
+      }
+      return t;
+    });
+    
+    let result = processed.join('');
+    result = resolveYa(result);
+    
+    if(result !== line){
+      changes.push({line: result, original: line, type: 'vocalization'});
+    }
+    return result;
+  });
+  if(changes.some(c => c.type === 'vocalization')) issues.push('Converted vocalizations');
+  
+  lines = lines.map(line => {
+    if(line.trim() === '') return line;
+    const match = line.match(/[a-zA-Zа-яА-ЯёЁ]/);
+    if(!match) return line;
+    const idx = match.index;
+    const capitalized = line.substring(0, idx) + line[idx].toUpperCase() + line.substring(idx + 1);
+    if(capitalized !== line){
+      changes.push({line: capitalized, original: line, type: 'capitalization'});
+    }
+    return capitalized;
+  });
+  if(changes.some(c => c.type === 'capitalization')) issues.push('Fixed capitalization');
+  
+  const numLang = 'ru';
+  lines = lines.map(line => {
+    const tokens = line.match(/\S+|\s+/g) || [];
+    const processed = tokens.map(tok => {
+      if(/^\s+$/.test(tok)) return tok;
+      if(isLatinToken(tok)) return tok;
+      if(/^\d{1,2}$/.test(tok)){
+        const n = parseInt(tok, 10);
+        if(n >= 1 && n <= 10 && numbersToWords[numLang][n]){
+          return numbersToWords[numLang][n];
+        }
+      }
+      return tok;
+    });
+    const result = processed.join('');
+    if(result !== line){
+      changes.push({line: result, original: line, type: 'numbers'});
+    }
+    return result;
+  });
+  if(changes.some(c => c.type === 'numbers')) issues.push('Converted numbers 1-10');
+  
+  if(lines.some(l => /\([^)]+\)/.test(l))) issues.push('Detected backing vocals');
+  
+  const result = lines.join('\n');
+  return {text: result, issues, changes};
+}
+
+async function aiAnalyzeText(text, customInstructions){
+  if(!PROXY_URL || PROXY_URL.includes('твой-прокси')){
+    throw new Error('Configure PROXY_URL with your Cloudflare Workers URL');
+  }
+  
+  const systemPrompt = `Ты профессиональный редактор текстов песен по стандарту Musixmatch.
+
+ОСНОВНЫЕ ПРАВИЛА MUSIXMATCH:
+1. Расставь запятые внутри строк по смыслу (где нужны паузы)
+2. Оставь ? и ! в конце строк (вопрос/восклицание)
+3. Оставь ... в конце (недосказанность)
+4. Оставь - в конце (прерванное слово)
+5. Удали точки и запятые в конце строк
+6. НЕ меняй слова, только пунктуацию и форматирование
+7. Латиницу (имена, бренды, английские слова) не трогай — оставляй как есть
+8. "я" после русского глагола (знаю, хочу, могу, вижу и т.д.) — оставляй "я"
+9. "я" в конце строки или при повторении (я-я-я) — меняй на "yeah"
+10. "у-у" → "uh-uh", "а" → "ah", "о" → "oh", "ой" → "oh"
+11. "эй" — НЕ конвертируй, оставляй "эй" как есть
+12. Числа 1-10 пиши словами (one, two, three...)
+13. Числа больше 10 оставляй цифрами
+14. Бэк-вокал и адлибы — в круглых скобках
+
+СТРУКТУРА ТЕКСТА:
+- Текст песни обычно организуется в блоки по 4 строки (квадраты)
+- Каждый блок = одна музыкальная фраза или часть куплета/припева
+- Старайся сохранить эту 4-строчную структуру где это возможно
+- Пустая строка между блоками = переход между секциями
+
+${customInstructions ? `ДОПОЛНИТЕЛЬНЫЕ ИНСТРУКЦИИ ОТ ПОЛЬЗОВАТЕЛЯ (имеют приоритет):
+${customInstructions}` : ''}
+
+ВЕРНИ ТОЛЬКО отформатированный текст, без комментариев и объяснений.`;
+
+  const response = await fetch(PROXY_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'llama-3.3-70b-versatile',
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: text }
+      ],
+      temperature: 0.3
+    })
+  });
+  
+  if(!response.ok){
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.error?.message || `HTTP ${response.status}`);
+  }
+  
+  const data = await response.json();
+  return data.choices[0].message.content;
+}
+
+function updateStats(text){
+  const lines = text.split('\n').filter(l => l.trim() !== '').length;
+  statLines.textContent = lines;
+  statChars.textContent = text.length;
+}
+
+function showIssues(issues){
+  issuesList.innerHTML = '';
+  issues.forEach((key, idx) => {
+    const div = document.createElement('div');
+    div.className = 'issue-item';
+    div.innerHTML = `<div class="issue-icon">${idx + 1}</div><span>${key}</span>`;
+    issuesList.appendChild(div);
+  });
+}
+
+function showPreview(changes){
+  if(changes.length === 0){ previewBox.classList.add('hidden'); return; }
+  previewBox.classList.remove('hidden');
+  previewContent.innerHTML = '';
+  changes.slice(0, 15).forEach(c => {
+    const div = document.createElement('div');
+    div.className = 'preview-line highlight';
+    div.innerHTML = `<span class="removed">${escapeHtml(c.original)}</span><span class="change">${escapeHtml(c.line)}</span>`;
+    previewContent.appendChild(div);
+  });
+  if(changes.length > 15){
+    const more = document.createElement('div');
+    more.className = 'preview-line';
+    more.style.cssText = 'color:var(--text-dim);font-style:italic;';
+    more.textContent = `... and ${changes.length - 15} more changes`;
+    previewContent.appendChild(more);
+  }
+}
+
+function escapeHtml(t){
+  const d = document.createElement('div');
+  d.textContent = t;
+  return d.innerHTML;
+}
+
+function showAiStatus(type, message){
+  aiStatus.className = 'ai-status show ' + type;
+  aiStatusText.textContent = message;
+  if(type !== 'loading'){
+    setTimeout(() => { aiStatus.classList.remove('show'); }, 4000);
+  }
+}
+
+formatBtn.addEventListener('click', () => {
+  const input = inputText.value;
+  if(!input.trim()){
+    outputText.value = '';
+    statIssues.textContent = '0';
+    issuesList.innerHTML = '';
+    previewBox.classList.add('hidden');
+    return;
+  }
+  const result = formatLyrics(input);
+  outputText.value = result.text;
+  statIssues.textContent = result.issues.length;
+  updateStats(result.text);
+  showIssues(result.issues);
+  showPreview(result.changes);
+});
+
+aiBtn.addEventListener('click', async () => {
+  const input = inputText.value;
+  if(!input.trim()){
+    showAiStatus('error', 'Input text required');
+    return;
+  }
+  
+  const customInstructions = customPrompt.value.trim();
+  
+  aiBtn.disabled = true;
+  formatBtn.disabled = true;
+  showAiStatus('loading', customInstructions ? 'AI processing with custom instructions...' : 'AI processing...');
+  
+  try{
+    const aiResult = await aiAnalyzeText(input, customInstructions);
+    outputText.value = aiResult;
+    updateStats(aiResult);
+    statIssues.textContent = 'AI';
+    showAiStatus('success', 'AI analysis complete');
+    
+    previewBox.classList.remove('hidden');
+    previewContent.innerHTML = '';
+    const origLines = input.split('\n');
+    const aiLines = aiResult.split('\n');
+    const maxLines = Math.max(origLines.length, aiLines.length);
+    
+    for(let i = 0; i < Math.min(maxLines, 20); i++){
+      const orig = origLines[i] || '';
+      const ai = aiLines[i] || '';
+      if(orig !== ai){
+        const div = document.createElement('div');
+        div.className = 'preview-line highlight';
+        div.innerHTML = `<span class="removed">${escapeHtml(orig)}</span><span class="change">${escapeHtml(ai)}</span>`;
+        previewContent.appendChild(div);
+      }
+    }
+    
+    if(maxLines > 20){
+      const more = document.createElement('div');
+      more.className = 'preview-line';
+      more.style.cssText = 'color:var(--text-dim);font-style:italic;';
+      more.textContent = `... and ${maxLines - 20} more lines`;
+      previewContent.appendChild(more);
+    }
+  } catch(error){
+    showAiStatus('error', `Error: ${error.message}`);
+    console.error('AI Error:', error);
+  } finally{
+    aiBtn.disabled = false;
+    formatBtn.disabled = false;
+  }
+});
+
+copyBtn.addEventListener('click', () => {
+  if(!outputText.value) return;
+  navigator.clipboard.writeText(outputText.value).then(() => {
+    copyNotice.classList.add('show');
+    setTimeout(() => copyNotice.classList.remove('show'), 2000);
+  });
+});
+
+clearBtn.addEventListener('click', () => {
+  inputText.value = '';
+  outputText.value = '';
+  customPrompt.value = '';
+  statLines.textContent = '0';
+  statChars.textContent = '0';
+  statIssues.textContent = '0';
+  issuesList.innerHTML = '';
+  previewBox.classList.add('hidden');
+  aiStatus.classList.remove('show');
+});
+
+inputText.addEventListener('input', () => updateStats(inputText.value));
+
+// Preset buttons
+document.querySelectorAll('.preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const preset = btn.dataset.preset;
+    const current = customPrompt.value.trim();
+    customPrompt.value = current ? `${current}\n${preset}` : preset;
+    customPrompt.focus();
+  });
+});
+
+(function(){
+  const field = document.getElementById('starfield');
+  const layers = [{ depth: 0.02, count: 40 }, { depth: 0.05, count: 35 }, { depth: 0.1, count: 30 }];
+  const layerEls = layers.map(cfg => {
+    const layer = document.createElement('div');
+    layer.dataset.depth = cfg.depth;
+    layer.style.position = 'absolute'; layer.style.inset = '0';
+    field.appendChild(layer);
+    for(let i = 0; i < cfg.count; i++){
+      const star = document.createElement('div');
+      star.className = 'star';
+      const size = (Math.random() * 1.5 + 0.5).toFixed(1);
+      star.style.width = size + 'px'; star.style.height = size + 'px';
+      star.style.top = (Math.random() * 100) + '%'; star.style.left = (Math.random() * 100) + '%';
+      star.style.animationDuration = (Math.random() * 4 + 3).toFixed(1) + 's, ' + (Math.random() * 60 + 80).toFixed(0) + 's';
+      star.style.animationDelay = (Math.random() * 5).toFixed(1) + 's, 0s';
+      layer.appendChild(star);
+    }
+    return layer;
+  });
+  let ticking = false;
+  window.addEventListener('scroll', () => {
+    if(ticking) return; ticking = true;
+    requestAnimationFrame(() => {
+      const y = window.scrollY;
+      layerEls.forEach(l => { l.style.transform = `translateY(${-y * l.dataset.depth}px)`; });
+      ticking = false;
+    });
+  }, { passive: true });
+})();
+
+(function(){
+  const field = document.getElementById('starfield');
+  function spawn(){
+    const isComet = Math.random() < 0.2;
+    const el = document.createElement('div');
+    el.className = isComet ? 'shooting-star comet' : 'shooting-star';
+    el.style.top = (Math.random() * 80) + '%'; el.style.left = (Math.random() * 80) + '%';
+    el.style.width = (isComet ? (100 + Math.random() * 80) : (70 + Math.random() * 60)) + 'px';
+    field.appendChild(el);
+    const angle = Math.random() * 360, distance = isComet ? (600 + Math.random() * 400) : (400 + Math.random() * 300);
+    const duration = isComet ? (2500 + Math.random() * 1500) : (800 + Math.random() * 600);
+    el.animate([
+      { transform: `rotate(${angle}deg) translateX(0)`, opacity: 0 },
+      { transform: `rotate(${angle}deg) translateX(0)`, opacity: 1, offset: 0.08 },
+      { transform: `rotate(${angle}deg) translateX(${distance}px)`, opacity: 1, offset: 0.75 },
+      { transform: `rotate(${angle}deg) translateX(${distance}px)`, opacity: 0 }
+    ], { duration, easing: 'linear' }).onfinish = () => el.remove();
+  }
+  function schedule(){ setTimeout(() => { spawn(); schedule(); }, 5000 + Math.random() * 8000); }
+  schedule();
+})();
+
+updateStats('');
+</script>
+</body>
+</html>
