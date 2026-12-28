@@ -186,7 +186,7 @@
         <div class="stat-item"><span>Lines:</span><span class="stat-value" id="statLines">0</span></div>
         <div class="stat-item"><span>Characters:</span><span class="stat-value" id="statChars">0</span></div>
         <div class="stat-item"><span>Changes:</span><span class="stat-value" id="statIssues">0</span></div>
-        <div class="stat-item"><span>Model:</span><span class="stat-value" id="statModel">—</span></div>
+        <div class="stat-item"><span>Engine:</span><span class="stat-value" id="statModel">—</span></div>
       </div>
       
       <div class="issues-list" id="issuesList"></div>
@@ -204,14 +204,16 @@
 
 <script>
 const PROXY_URL = 'https://planetmusic-text-ai-proxy.gumapsg-e58.workers.dev';
+const POLLINATIONS_URL = 'https://text.pollinations.ai/openai';
 
-// Список моделей — перебираются по порядку при ошибке
-const MODELS = [
+// Модели Groq (перебираются по порядку)
+const GROQ_MODELS = [
   'llama-3.1-8b-instant',
   'llama-3.2-3b-preview',
-  'gemma2-9b-it',
-  'llama-3.3-70b-versatile'
+  'gemma2-9b-it'
 ];
+// Модели Pollinations (без ключа, работают всегда)
+const POLLI_MODELS = ['openai', 'mistral'];
 
 const inputText = document.getElementById('inputText');
 const outputText = document.getElementById('outputText');
@@ -399,55 +401,66 @@ ${customInstructions}` : ''}
 ВЕРНИ ТОЛЬКО отформатированный текст, без комментариев и объяснений.`;
 }
 
-// Запрос к одной модели
-async function callModel(model, text, customInstructions){
+async function callGroq(model, messages){
   const response = await fetch(PROXY_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: model,
-      messages: [
-        { role: 'system', content: buildSystemPrompt(customInstructions) },
-        { role: 'user', content: text }
-      ],
-      temperature: 0.3
-    })
+    body: JSON.stringify({ model, messages, temperature: 0.3 })
   });
-  
   if(!response.ok){
     const errData = await response.json().catch(() => ({}));
-    const msg = errData.error?.message || `HTTP ${response.status}`;
-    const err = new Error(msg);
-    err.status = response.status;
-    err.model = model;
-    throw err;
+    throw new Error(errData.error?.message || `HTTP ${response.status}`);
   }
   const data = await response.json();
   return data.choices[0].message.content;
 }
 
-// Перебор моделей с fallback
-async function aiAnalyzeText(text, customInstructions, onModelSwitch){
-  if(!PROXY_URL) throw new Error('PROXY_URL not configured');
+async function callPollinations(model, messages){
+  const response = await fetch(POLLINATIONS_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, messages, temperature: 0.3, referrer: 'planetmusic-lyrics-editor' })
+  });
+  if(!response.ok) throw new Error(`Pollinations HTTP ${response.status}`);
+  const data = await response.json();
+  // Pollinations может вернуть и стандартный формат, и просто строку
+  if(typeof data === 'string') return data;
+  if(data.choices && data.choices[0] && data.choices[0].message) return data.choices[0].message.content;
+  if(typeof data.content === 'string') return data.content;
+  throw new Error('Unexpected Pollinations response');
+}
+
+async function aiAnalyzeText(text, customInstructions, onProgress){
+  const messages = [
+    { role: 'system', content: buildSystemPrompt(customInstructions) },
+    { role: 'user', content: text }
+  ];
   
-  let lastError = null;
-  for(const model of MODELS){
+  const errors = [];
+  
+  // 1. Пробуем Groq
+  for(const model of GROQ_MODELS){
     try{
-      onModelSwitch(model);
-      const result = await callModel(model, text, customInstructions);
-      return { result, model };
+      onProgress(`Groq: ${model}`);
+      const result = await callGroq(model, messages);
+      return { result, engine: `Groq · ${model}` };
     } catch(err){
-      lastError = err;
-      // Если модель не найдена / нет доступа — пробуем следующую
-      const isModelIssue = /does not exist|not have access|model|invalid/i.test(err.message);
-      if(isModelIssue){
-        continue;
-      }
-      // Если ошибка сети / CORS / 429 — выходим, перебор не поможет
-      throw err;
+      errors.push(`groq/${model}: ${err.message}`);
     }
   }
-  throw lastError || new Error('All models failed');
+  
+  // 2. Fallback на Pollinations (без ключа)
+  for(const model of POLLI_MODELS){
+    try{
+      onProgress(`Pollinations: ${model}`);
+      const result = await callPollinations(model, messages);
+      return { result, engine: `Pollinations · ${model}` };
+    } catch(err){
+      errors.push(`pollinations/${model}: ${err.message}`);
+    }
+  }
+  
+  throw new Error('All engines failed. ' + errors.slice(-2).join(' | '));
 }
 
 function updateStats(text){
@@ -513,14 +526,14 @@ aiBtn.addEventListener('click', async () => {
   showAiStatus('loading', 'AI processing...');
   
   try{
-    const { result: aiResult, model } = await aiAnalyzeText(input, customInstructions, (m) => {
-      aiStatusText.textContent = `Trying model: ${m}...`;
+    const { result: aiResult, engine } = await aiAnalyzeText(input, customInstructions, (label) => {
+      aiStatusText.textContent = `Trying ${label}...`;
     });
     outputText.value = aiResult;
-    statModel.textContent = model;
+    statModel.textContent = engine;
     updateStats(aiResult);
     statIssues.textContent = 'AI';
-    showAiStatus('success', `AI analysis complete (${model})`);
+    showAiStatus('success', `AI analysis complete (${engine})`);
     previewBox.classList.remove('hidden');
     previewContent.innerHTML = '';
     const origLines = input.split('\n');
